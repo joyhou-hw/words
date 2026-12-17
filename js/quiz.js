@@ -1,42 +1,50 @@
 /* ============================================================
-   链式二选一背诵引擎（M1 版）
-   核心规则：
+   链式二选一背诵引擎（M2 版：接入调度与存储）
+   核心规则（继承 M1）：
    - 题 = 题干(某词的一种语言形式) + 两个选项(另一语言形式)
-     英→中：题干显示英文单词，选项显示中文释义
-     中→英：题干显示中文释义，选项显示英文单词
    - 用户点击选项后，【未被选中的那个选项】变成下一题的题干，
-     语言方向随之交替（英→中→英→…），形成连续不断的链条
+     语言方向随之交替（英→中→英→…）
    - 判定：选中的选项与题干是同一个词 → 对；否则错
-   - 干扰项：与核心词同首字母、同学段，且近期 10 题未出现过
+
+   M2 新增：
+   - 队列供给：干扰项优先注入今日计划词（到期词+新词），
+     出场即消耗，保证每日计划被背到、新词按序供给
+   - 错词插队：答错的词（题干词 + 被误选的选项词）在 3~5 题后
+     作为干扰项重现，连错越多重现越近；被链式重考答对即出队
+   - 断点续背：每次推进后把队列与当前题现场写入 localStorage，
+     重开页面恢复到原现场
    ============================================================ */
 
 var Quiz = (function () {
   'use strict';
 
-  var RECENT_MAX = 10;    // 干扰项去重窗口（近 10 题内不重复出现）
+  var RECENT_MAX = 10;    // 随机干扰项去重窗口（近 10 题不重复）
   var FEEDBACK_MS = 800;  // 对/错反馈动画时长
 
-  var words = [];         // 当前词库（已按版本选择）
-  var byLetter = {};      // 索引：首字母 → { 初中:[], 高中:[] }
-  var recent = [];        // 近期出现过的词条对象（题干词 + 干扰词）
+  var words = [];         // 当前词库数组
+  var byWord = {};        // w → 词对象（恢复现场/插队注入时查回）
+  var byLetter = {};      // 首字母 → { 初中:[], 高中:[] }
+  var recent = [];        // 近期出现过的词条对象（随机干扰去重）
+  var version = 'jr';     // 当前词库版本（存储隔离键）
+  var progress = null;    // 当前版本进度（Store 加载）
   var q = null;           // 当前题 { stem:{word,lang}, options:[{word,lang} × 2] }
-  var stats = { answered: 0, correct: 0 };
-  var locked = false;     // 反馈动画期间锁定，防止连点跳题
-  var els = {};           // DOM 引用（由 app.js 注入）
+  var stats = { answered: 0, correct: 0 }; // 本次会话统计（渲染用）
+  var locked = false;
+  var els = {};
 
-  /* ---------- 工具 ---------- */
+  /* ---------- 基础工具 ---------- */
 
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
   function otherLang(lang) { return lang === 'en' ? 'zh' : 'en'; }
 
-  /* 节点显示文本：en 显示单词，zh 显示释义 */
   function text(node) { return node.lang === 'en' ? node.word.w : node.word.d; }
 
-  /* 构建 首字母 → 学段 → 词数组 的索引，加速干扰项筛选 */
   function buildIndex(list) {
+    byWord = {};
     byLetter = {};
     list.forEach(function (w) {
+      byWord[w.w] = w;
       var c = (w.w.trim().charAt(0) || '?').toLowerCase();
       if (!byLetter[c]) byLetter[c] = { '初中': [], '高中': [] };
       byLetter[c][w.s].push(w);
@@ -48,35 +56,99 @@ var Quiz = (function () {
     if (recent.length > RECENT_MAX) recent.shift();
   }
 
-  /* ---------- 干扰项生成：同首字母 + 同学段 + 近期去重 ---------- */
+  /* ---------- 随机干扰项（兜底：今日计划耗尽后继续游走用） ---------- */
 
-  function distractorFor(core) {
+  function randomDistractor(core) {
     var letter = (core.w.trim().charAt(0) || '?').toLowerCase();
     var pool = (byLetter[letter] && byLetter[letter][core.s]) || [];
-    if (!pool.length) pool = words;                 // 兜底 1：该首字母无池 → 全词库
+    if (!pool.length) pool = words;
     var cands = pool.filter(function (w) {
       return w !== core && recent.indexOf(w) === -1;
     });
-    if (!cands.length) {                             // 兜底 2：池子被近期用尽 → 放宽去重
-      cands = pool.filter(function (w) { return w !== core; });
-    }
+    if (!cands.length) cands = pool.filter(function (w) { return w !== core; });
     return pick(cands);
+  }
+
+  /* ---------- 错词插队（会话内调度） ---------- */
+
+  /* 重现距离：连错越多越靠前（e=1 → 4 题，e≥2 → 3 题） */
+  function wrongOffset(errStreak) { return Math.max(3, 5 - errStreak); }
+
+  function enqueueWrong(w) {
+    var list = progress.pool.wrong;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].w === w) return; // 已在插队队列，等它到期，不重复堆积
+    }
+    var e = (progress.words[w] && progress.words[w].e) || 1;
+    list.push({ w: w, due: progress.pool.tick + wrongOffset(e) });
+  }
+
+  function removeFromWrong(w) {
+    var list = progress.pool.wrong;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].w === w) { list.splice(i, 1); return; }
+    }
+  }
+
+  /* ---------- 干扰项选取：插队错词 > 今日计划 > 随机兜底 ---------- */
+
+  function pickWrongWord(core) {
+    var pool = progress.pool;
+
+    /* 1. 到期的插队错词：作为干扰项注入，若未被选中则滑入下题题干 */
+    for (var i = 0; i < pool.wrong.length; i++) {
+      if (pool.wrong[i].due <= pool.tick + 1) {
+        var item = pool.wrong.splice(i, 1)[0];
+        var wrongObj = byWord[item.w];
+        if (wrongObj) return wrongObj;
+      }
+    }
+
+    /* 2. 今日计划队列头：出场即消耗（新词按序供给 / 到期词浮现） */
+    while (pool.queue.length) {
+      var nextW = pool.queue.shift();
+      progress.today.consumed++;
+      var planObj = byWord[nextW];
+      if (planObj && planObj !== core) return planObj;
+    }
+
+    /* 3. 计划耗尽：随机同首字母同学段，支持自由加练 */
+    return randomDistractor(core);
   }
 
   /* ---------- 出题 ---------- */
 
-  /* 由题干节点生成一对选项（正确项 + 干扰项，位置随机） */
   function buildQuestion(stemNode) {
     markRecent(stemNode.word);
     var lang = otherLang(stemNode.lang);
     var right = { word: stemNode.word, lang: lang };
-    var wrongWord = distractorFor(stemNode.word);
+    var wrongWord = pickWrongWord(stemNode.word);
     markRecent(wrongWord);
     var wrong = { word: wrongWord, lang: lang };
     return {
       stem: stemNode,
       options: Math.random() < 0.5 ? [right, wrong] : [wrong, right]
     };
+  }
+
+  /* 断点续背：按持久化的现场重建当前题 */
+  function restoreQuestion(head) {
+    return {
+      stem: { word: byWord[head.stem.w], lang: head.stem.lang },
+      options: head.opts.map(function (o) {
+        return { word: byWord[o.w], lang: o.lang };
+      })
+    };
+  }
+
+  /* ---------- 持久化 ---------- */
+
+  function saveState() {
+    progress.pool.head = q ? {
+      stem: { w: q.stem.word.w, lang: q.stem.lang },
+      opts: q.options.map(function (o) { return { w: o.word.w, lang: o.lang }; })
+    } : null;
+    Store.saveProgress(version, progress);
   }
 
   /* ---------- 渲染（DOM 节点复用，长会话不涨内存） ---------- */
@@ -88,12 +160,19 @@ var Quiz = (function () {
       els.opts[i].classList.remove('right', 'wrong', 'slide-in-opt');
     }
     els.stem.classList.remove('slide-in-stem');
+
     els.count.textContent = '第 ' + (stats.answered + 1) + ' 题';
     els.acc.textContent = stats.answered
       ? '正确率 ' + Math.round(stats.correct / stats.answered * 100) + '%'
       : '';
 
-    /* 通过强制回流重触发 CSS 入场动画（上一题选项滑上来变新题干） */
+    /* 今日计划进度：i/j + 进度条填充 */
+    var t = progress.today;
+    var shown = Math.min(t.consumed, t.planTotal || t.consumed);
+    els.day.textContent = '今日 ' + shown + '/' + (t.planTotal || shown);
+    els.dayFill.style.width =
+      (t.planTotal ? Math.min(100, shown / t.planTotal * 100) : 100) + '%';
+
     void els.stem.offsetWidth;
     els.stem.classList.add('slide-in-stem');
     els.opts.forEach(function (el) { el.classList.add('slide-in-opt'); });
@@ -111,23 +190,35 @@ var Quiz = (function () {
 
     stats.answered++;
     if (ok) stats.correct++;
+    progress.pool.tick++;
+
+    /* 判定回调 → 调度器更新进度（间隔重复） */
+    Scheduler.applyResult(progress, q.stem.word, ok);
+    if (ok) {
+      removeFromWrong(q.stem.word.w);       // 答对即验证过，出插队队列
+    } else {
+      /* 被误选的选项词：用户认错了它，同样记一次错误并插队重现 */
+      Scheduler.applyResult(progress, chosen.word, false);
+      enqueueWrong(q.stem.word.w);
+      enqueueWrong(chosen.word.w);
+    }
 
     /* 反馈：答对绿闪；答错红闪 + 正确项绿闪 */
     els.opts[index].classList.add(ok ? 'right' : 'wrong');
     if (!ok) els.opts[1 - index].classList.add('right');
 
-    /* 0.8s 后链式推进，流程不中断 */
+    /* 0.8s 后链式推进，流程不中断；推进后保存现场（断点续背） */
     setTimeout(function () {
       q = buildQuestion(other);
       render();
       locked = false;
+      saveState();
     }, FEEDBACK_MS);
   }
 
   /* ---------- 对外接口 ---------- */
 
   return {
-    /* 绑定 DOM（app.js 启动时调用一次） */
     bind: function (domRefs) {
       els = domRefs;
       els.opts.forEach(function (el, i) {
@@ -135,16 +226,42 @@ var Quiz = (function () {
       });
     },
 
-    /* 开始一轮新会话：传入词库数组（已按版本过滤） */
-    start: function (list) {
+    /* 开始会话：list=词库数组，ver='jr'|'all'
+       - 新的一天或无现场：生成今日计划（到期词+新词），从计划头开始
+       - 当天已有现场：直接恢复到上次中断的那道题 */
+    start: function (list, ver) {
       words = list;
+      version = ver;
       recent = [];
       stats = { answered: 0, correct: 0 };
       buildIndex(list);
-      /* 首题从词库随机取词，从英→中方向开始 */
-      q = buildQuestion({ word: pick(words), lang: 'en' });
+      progress = Store.loadProgress(ver);
+
+      var today = Store.nowDateStr();
+      var needPlan = progress.today.date !== today || !progress.pool.head;
+      if (!needPlan) {
+        /* 断点续背：恢复队列与当前题现场 */
+        q = restoreQuestion(progress.pool.head);
+        /* 现场完整性检查：词查不回（异常数据）时回退重新规划 */
+        if (!q.stem.word || !q.options[0].word || !q.options[1].word) needPlan = true;
+      }
+
+      if (needPlan) {
+        /* 新的一天：重排今日计划（隔天到期词在此浮现） */
+        var settings = Store.loadSettings();
+        var plan = Scheduler.planToday(progress, list, settings.dailyNew);
+        progress.pool.queue = plan;
+        progress.pool.wrong = [];  // 插队是会话内的，跨天由 due 体系接管
+        progress.pool.tick = 0;
+        progress.today = { date: today, planTotal: plan.length, consumed: 0 };
+
+        var firstW = plan.shift();
+        progress.today.consumed++;
+        var firstWord = byWord[firstW] || pick(words);
+        q = buildQuestion({ word: firstWord, lang: 'en' });
+      }
       render();
-      locked = false;
+      saveState();
     }
   };
 })();

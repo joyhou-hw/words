@@ -1,7 +1,8 @@
 /* ============================================================
-   路由与页面装配（M1 版）
+   路由与页面装配（M2 版）
    hash 路由：#home 首页 · #quiz?v=jr|all 背诵页
-   词库加载策略：默认只载初中版，选全量时动态注入 words-all.js
+   - 词库加载策略：默认只载初中版，选全量时动态注入 words-all.js
+   - 首页显示各版本学习概览（来自 localStorage 进度）
    ============================================================ */
 
 (function () {
@@ -28,6 +29,28 @@
     document.head.appendChild(s);
   }
 
+  /* ---------- 首页概览：已学词数 + 今日到期词数 ---------- */
+
+  function updateOverview(version) {
+    var el = document.getElementById('overview-' + version);
+    if (!el) return;
+    var p = Store.loadProgress(version);
+    var today = Store.nowDateStr();
+    var learned = 0, due = 0;
+    for (var w in p.words) {
+      learned++;
+      if (p.words[w].due && p.words[w].due <= today) due++;
+    }
+    el.textContent = learned
+      ? '已学 ' + learned + ' 词 · 今日到期 ' + due + ' 词'
+      : '尚未开始';
+  }
+
+  function refreshOverviews() {
+    updateOverview('jr');
+    updateOverview('all');
+  }
+
   /* ---------- 路由 ---------- */
 
   function currentRoute() {
@@ -52,23 +75,22 @@
       var version = r.params.v === 'all' ? 'all' : 'jr';
       viewHome.classList.add('hidden');
       viewQuiz.classList.remove('hidden');
-      wordsOf(version, function (list) { Quiz.start(list); });
+      wordsOf(version, function (list) { Quiz.start(list, version); });
     } else {
       viewQuiz.classList.add('hidden');
       viewHome.classList.remove('hidden');
+      refreshOverviews(); // 从背诵页返回时刷新概览
     }
   }
 
   /* ---------- 事件绑定 ---------- */
 
-  /* 首页版本卡片 → 进入对应词库的背诵页 */
   document.querySelectorAll('.ver-card').forEach(function (btn) {
     btn.addEventListener('click', function () {
       location.hash = '#quiz?v=' + btn.dataset.v;
     });
   });
 
-  /* 退出按钮 → 回首页 */
   document.getElementById('btn-exit').addEventListener('click', function () {
     location.hash = '#home';
   });
@@ -80,8 +102,11 @@
     stem: document.getElementById('stem-card'),
     opts: [document.getElementById('opt-0'), document.getElementById('opt-1')],
     count: document.getElementById('q-count'),
-    acc: document.getElementById('q-acc')
+    acc: document.getElementById('q-acc'),
+    day: document.getElementById('day-text'),
+    dayFill: document.getElementById('day-fill')
   });
 
+  refreshOverviews();
   route();
 })();
