@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>单词跑酷 WordRunner</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ============ 首页 #home ============ -->
+  <section id="view-home" class="view">
+    <h1 class="logo">单词跑酷</h1>
+    <p class="slogan">向前跑，词不停</p>
+    <nav class="version-cards">
+      <button class="ver-card" data-v="jr">
+        <span class="ver-name">初中版</span>
+        <span class="ver-desc">1987 词 · 中考核心</span>
+      </button>
+      <button class="ver-card" data-v="all">
+        <span class="ver-name">全量版</span>
+        <span class="ver-desc">4036 词 · 初中 + 高中</span>
+      </button>
+    </nav>
+    <p class="foot-note">数据仅保存在本机浏览器</p>
+  </section>
+
+  <!-- ============ 背诵页 #quiz ============ -->
+  <section id="view-quiz" class="view hidden">
+    <header class="quiz-top">
+      <button id="btn-exit" class="btn-exit" title="返回首页">←</button>
+      <div class="quiz-info">
+        <span id="q-count">第 1 题</span>
+        <span id="q-acc"></span>
+      </div>
+      <span class="btn-exit-spacer"></span>
+    </header>
+
+    <main class="stage">
+      <!-- 题干滑轨：上题未选中的选项会滑到这里变成新题干 -->
+      <div class="stem-zone">
+        <div class="card stem" id="stem-card"></div>
+      </div>
+
+      <!-- 二选一选项（横向并排，移动端易点按） -->
+      <div class="options">
+        <button class="card option" id="opt-0"></button>
+        <button class="card option" id="opt-1"></button>
+      </div>
+
+      <p class="hint">点击正确的一项 · 选错不打断，继续向前</p>
+    </main>
+  </section>
+
+  <!-- 词库：默认只载初中版，全量版进入时动态注入（节省首屏流量） -->
+  <script src="data/words-junior.js"></script>
+  <script src="js/quiz.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
