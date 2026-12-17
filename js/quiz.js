@@ -15,6 +15,11 @@
      作为干扰项重现（下一题必作为题干重考），连错越多重现越近
    - 断点续背：每次推进后把队列与当前题现场写入 localStorage，
      重开页面恢复到原现场
+
+   M3 新增（海景联动，docs/04-M3 §5）：
+   - 答对 surge 冲刺 + 小船 pitch + --along 前进；答错 bumpDive 上涌 + shake
+   - 错词插队词作题干时 q.deep=true → 整体下潜答题，答对浮回
+   - 当日计划完成 → 靠岸 + 灯塔巡航庆祝 + 完成卡
    ============================================================ */
 
 var Quiz = (function () {
@@ -33,6 +38,8 @@ var Quiz = (function () {
   var stats = { answered: 0, correct: 0 }; // 本次会话统计（渲染用）
   var locked = false;
   var els = {};
+  var deepNext = false;   // 下一题题干将来自错词插队重现（→ q.deep）
+  var doneShown = false;  // 当日完成卡只弹一次
 
   /* ---------- 基础工具 ---------- */
 
@@ -97,12 +104,13 @@ var Quiz = (function () {
   function pickWrongWord(core) {
     var pool = progress.pool;
 
-    /* 1. 到期的插队错词：作为干扰项注入，下一题必然作为题干重考 */
+    /* 1. 到期的插队错词：作为干扰项注入，下一题必然作为题干重考
+          （该重考题标记 q.deep → 海景下潜进“错词深渊”） */
     for (var i = 0; i < pool.wrong.length; i++) {
       if (pool.wrong[i].due <= pool.tick + 1) {
         var item = pool.wrong.splice(i, 1)[0];
         var wrongObj = byWord[item.w];
-        if (wrongObj) return wrongObj;
+        if (wrongObj) { deepNext = true; return wrongObj; }
       }
     }
 
@@ -127,9 +135,13 @@ var Quiz = (function () {
     var wrongWord = pickWrongWord(stemNode.word);
     markRecent(wrongWord);
     var wrong = { word: wrongWord, lang: lang };
+    /* 本题题干若来自上一次的错词插队重现 → 深渊重考 */
+    var deep = deepNext;
+    deepNext = false;
     return {
       stem: stemNode,
-      options: Math.random() < 0.5 ? [right, wrong] : [wrong, right]
+      options: Math.random() < 0.5 ? [right, wrong] : [wrong, right],
+      deep: deep
     };
   }
 
@@ -178,6 +190,29 @@ var Quiz = (function () {
     void els.stem.offsetWidth;
     els.stem.classList.add('slide-in-stem');
     els.opts.forEach(function (el) { el.classList.add('slide-in-opt'); });
+
+    /* ---- 海景联动（docs/04-M3 §5）---- */
+    var ratio = t.planTotal ? Math.min(1, shown / t.planTotal) : 0;
+    Sea.along(ratio);                    // 小船前进到今日进度
+    Sea.set({ x: .3 + .3 * ratio });     // 镜头随之缓慢外海推进
+
+    if (q.deep) {
+      /* 深渊重考：整体下潜 + 水下滤镜（角标由 CSS 跟随 body.deep 显示） */
+      Sea.set({ dive: .85, dim: .25 });
+      document.body.classList.add('deep');
+    } else if (document.body.classList.contains('deep')) {
+      /* 防御：非深渊题渲染时确保浮回（正常路径已在答对时上浮） */
+      Sea.set({ dive: 0, dim: 0 });
+      document.body.classList.remove('deep');
+    }
+
+    /* 当日计划完成：靠岸 + 灯塔巡航庆祝 3s + 完成卡 emerge */
+    if (t.planTotal > 0 && shown >= t.planTotal && !doneShown) {
+      doneShown = true;
+      Sea.set({ x: .6, zoom: 1.4, beam: 1, time: .1, sweep: true });
+      setTimeout(function () { Sea.set({ sweep: false }); }, 3000);
+      if (els.doneWrap) els.doneWrap.classList.remove('hidden');
+    }
   }
 
   /* ---------- 判定与推进 ---------- */
@@ -208,6 +243,24 @@ var Quiz = (function () {
     /* 反馈：答对绿闪；答错红闪 + 正确项绿闪 */
     els.opts[index].classList.add(ok ? 'right' : 'wrong');
     if (!ok) els.opts[1 - index].classList.add('right');
+
+    /* 海景动效（docs/04-M3 §5-3/4/6）：答对冲刺前进；答错水线上涌颠簸；
+       深渊题答对 → 浮回海面 + 冲刺出水 */
+    if (ok) {
+      if (q.deep) {
+        Sea.set({ dive: 0, dim: 0 });
+        Sea.surge(0.7);
+        document.body.classList.remove('deep');
+      } else {
+        Sea.surge(0.55);
+        Sea.boatFx('pitch');
+      }
+    } else {
+      Sea.bumpDive(0.22);
+      Sea.set({ dim: 0.15 });
+      setTimeout(function () { Sea.set({ dim: 0 }); }, 260);
+      Sea.boatFx('shake');
+    }
 
     /* 0.8s 后链式推进：干扰项（与题干不同的词）固定成为下一题题干
        - 选对：干扰项 = 未选中的选项（与原规则一致）
@@ -241,8 +294,11 @@ var Quiz = (function () {
       version = ver;
       recent = [];
       stats = { answered: 0, correct: 0 };
+      deepNext = false;
+      doneShown = false;
       buildIndex(list);
       progress = Store.loadProgress(ver);
+      if (els.doneWrap) els.doneWrap.classList.add('hidden');
 
       var today = Store.nowDateStr();
       var needPlan = progress.today.date !== today || !progress.pool.head;
@@ -266,6 +322,10 @@ var Quiz = (function () {
         progress.today.consumed++;
         var firstWord = byWord[firstW] || pick(words);
         q = buildQuestion({ word: firstWord, lang: 'en' });
+      } else {
+        /* 已完成过计划的现场：完成卡不再重弹（§5-10 恢复不播动画） */
+        doneShown = !!(progress.today.planTotal &&
+                       progress.today.consumed >= progress.today.planTotal);
       }
       render();
       saveState();

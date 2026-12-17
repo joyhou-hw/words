@@ -31,6 +31,24 @@
 
   /* ---------- 首页概览：已学词数 + 今日到期词数 ---------- */
 
+  /* 概览数字滚动累加（首次/有增长时，~0.5s） */
+  function countUp(el, learned, due) {
+    var from = parseInt(el.dataset.n, 10) || 0;
+    if (from >= learned) { // 无增长（如返回刷新）直接落定，不重播
+      el.dataset.n = learned;
+      el.textContent = '已学 ' + learned + ' 词 · 今日到期 ' + due + ' 词';
+      return;
+    }
+    var t0 = performance.now();
+    (function step(now) {
+      var p = Math.min(1, (now - t0) / 500);
+      var v = Math.round(from + (learned - from) * (1 - Math.pow(1 - p, 3)));
+      el.textContent = '已学 ' + v + ' 词 · 今日到期 ' + due + ' 词';
+      if (p < 1) requestAnimationFrame(step);
+      else el.dataset.n = learned;
+    })(t0);
+  }
+
   function updateOverview(version) {
     var el = document.getElementById('overview-' + version);
     if (!el) return;
@@ -41,9 +59,8 @@
       learned++;
       if (p.words[w].due && p.words[w].due <= today) due++;
     }
-    el.textContent = learned
-      ? '已学 ' + learned + ' 词 · 今日到期 ' + due + ' 词'
-      : '尚未开始';
+    if (!learned) { el.textContent = '尚未开始'; el.dataset.n = 0; return; }
+    countUp(el, learned, due);
   }
 
   function refreshOverviews() {
@@ -75,12 +92,52 @@
       var version = r.params.v === 'all' ? 'all' : 'jr';
       viewHome.classList.add('hidden');
       viewQuiz.classList.remove('hidden');
+      seaToQuiz(version);
       wordsOf(version, function (list) { Quiz.start(list, version); });
     } else {
       viewQuiz.classList.add('hidden');
       viewHome.classList.remove('hidden');
+      seaToHome();
       refreshOverviews(); // 从背诵页返回时刷新概览
     }
+  }
+
+  /* ---------- 海景状态（详见 docs/04-M3 §5 映射表） ---------- */
+
+  var firstRoute = true; // 首帧 immediate，防止开场乱动
+
+  /* 进背诵：镜头下压贴近海面 + 冲刺出发；小船按今日进度落位（断点续背不播动画） */
+  function seaToQuiz(version) {
+    Sea.set({
+      x: .3,
+      zoom: window.innerWidth < 760 ? 1.12 : 1.1,
+      horizon: .2,
+      dive: 0, dim: 0, beam: .4,
+      time: Sea.dayTime(), sweep: false
+    }, firstRoute);
+    if (!firstRoute) Sea.surge(1.2);
+    firstRoute = false;
+    var t = Store.loadProgress(version).today;
+    Sea.along(t.planTotal ? Math.min(1, t.consumed / t.planTotal) : 0, true);
+    var boat = document.getElementById('boat');
+    boat.classList.remove('return');
+  }
+
+  /* 返回首页：归航 1.6s 回港停泊 */
+  function seaToHome() {
+    document.body.classList.remove('deep'); // 兜底：退出时清掉深渊滤镜
+    Sea.set({
+      x: .22,
+      zoom: window.innerWidth < 760 ? 1.12 : 1.26,
+      horizon: window.innerHeight < 530 ? .3 : .36,
+      dive: 0, dim: 0, beam: .55,
+      time: Sea.dayTime(), sweep: false
+    }, firstRoute);
+    firstRoute = false;
+    Sea.along(0);
+    var boat = document.getElementById('boat');
+    boat.classList.add('return');
+    setTimeout(function () { boat.classList.remove('return'); }, 1700);
   }
 
   /* ---------- 事件绑定 ---------- */
@@ -88,6 +145,13 @@
   document.querySelectorAll('.ver-card').forEach(function (btn) {
     btn.addEventListener('click', function () {
       location.hash = '#quiz?v=' + btn.dataset.v;
+    });
+    /* 卡片悬停：灯塔光束增强致意（离开即还原） */
+    btn.addEventListener('pointerenter', function () {
+      Sea.set({ beam: .85, sweep: false });
+    });
+    btn.addEventListener('pointerleave', function () {
+      Sea.set({ beam: .55 });
     });
   });
 
@@ -104,7 +168,14 @@
     count: document.getElementById('q-count'),
     acc: document.getElementById('q-acc'),
     day: document.getElementById('day-text'),
-    dayFill: document.getElementById('day-fill')
+    dayFill: document.getElementById('day-fill'),
+    doneWrap: document.getElementById('done-wrap')
+  });
+
+  /* 完成卡「继续加练」：收卡，海面回到航行态（镜头留在外海继续游弋） */
+  document.getElementById('btn-done-continue').addEventListener('click', function () {
+    document.getElementById('done-wrap').classList.add('hidden');
+    Sea.set({ zoom: 1.1, horizon: .2, beam: .4, time: Sea.dayTime() });
   });
 
   refreshOverviews();

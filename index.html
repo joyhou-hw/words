@@ -8,6 +8,29 @@
 </head>
 <body>
 
+  <!-- ============ L0/L1 海景层（静态兜底图 + WebGL canvas） ============ -->
+  <div id="sea" aria-hidden="true">
+    <canvas id="sea-canvas"></canvas>
+  </div>
+
+  <!-- ============ L2 全局小船（跨页常驻，进度由 --along 驱动） ============ -->
+  <span id="boat" aria-hidden="true">
+    <span class="boat-inner">
+      <svg viewBox="0 0 64 56" width="52" height="45">
+        <!-- 主帆（白） -->
+        <path d="M30 6 L30 38 L12 38 Z" fill="#f4ecdd"/>
+        <!-- 前帆（暖黄，呼应黄昏海面） -->
+        <path d="M34 11 L34 38 L50 38 Z" fill="#e8b04b"/>
+        <!-- 桅杆 -->
+        <rect x="31" y="4" width="2.4" height="36" rx="1.2" fill="#5a4634"/>
+        <!-- 船体 -->
+        <path d="M6 40 Q12 52 32 52 Q52 52 58 40 Z" fill="#3a2c22"/>
+        <!-- 船艏浪花 -->
+        <path d="M6 40 Q2 41 2 44 Q5 43 6 41 Z" fill="#eef4f8"/>
+      </svg>
+    </span>
+  </span>
+
   <!-- ============ 首页 #home ============ -->
   <section id="view-home" class="view">
     <h1 class="logo">单词跑酷</h1>
@@ -48,6 +71,8 @@
       <!-- 题干滑轨：上题未选中的选项会滑到这里变成新题干 -->
       <div class="stem-zone">
         <div class="card stem" id="stem-card"></div>
+        <!-- 错词深渊重考角标（q.deep 时显示） -->
+        <span class="deep-badge" id="deep-badge">深渊重考</span>
       </div>
 
       <!-- 二选一选项（横向并排，移动端易点按） -->
@@ -58,12 +83,22 @@
 
       <p class="hint">点击正确的一项 · 选错不打断，继续向前</p>
     </main>
+
+    <!-- 当日计划完成卡（一次性弹出，可继续加练） -->
+    <div class="done-wrap hidden" id="done-wrap">
+      <div class="card done-card" id="done-card">
+        <p class="done-title">今日计划完成</p>
+        <p class="done-sub">船已靠岸 · 灯塔为你亮着</p>
+        <button id="btn-done-continue">继续自由加练</button>
+      </div>
+    </div>
   </section>
 
   <!-- 词库：默认只载初中版，全量版进入时动态注入（节省首屏流量） -->
   <script src="data/words-junior.js"></script>
   <script src="js/store.js"></script>
   <script src="js/scheduler.js"></script>
+  <script src="js/sea.js"></script>
   <script src="js/quiz.js"></script>
   <script src="js/app.js"></script>
 </body>

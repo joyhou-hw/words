@@ -141,7 +141,7 @@ body {
 }
 
 /* 题干区 */
-.stem-zone { min-height: 130px; display: flex; align-items: center; justify-content: center; }
+.stem-zone { min-height: 130px; display: flex; align-items: center; justify-content: center; position: relative; }
 
 /* 卡片通用 */
 .card {
@@ -210,4 +210,186 @@ body {
 @keyframes slide-opt {
   from { opacity: 0; transform: translateY(26px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ============================================================
+   M3 海景层（四层结构见 docs/04-M3-海景动效设计.md §3）
+   L0 静态兜底 → L1 WebGL → L2 小船 → L3 页面内容
+   ============================================================ */
+
+/* ---------- L0/L1：海景容器（canvas 未就绪时露出静态 harbor.webp） ---------- */
+
+#sea {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #0b1622 url("../assets/sea/harbor.webp") center / cover no-repeat;
+  pointer-events: none;
+}
+
+#sea-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+
+/* 首帧绘制完成 → 淡入接管静态兜底 */
+#sea-canvas[data-ready] { opacity: 1; }
+
+/* WebGL 不可用：彻底隐藏 canvas，仅剩静态海面 */
+body.sea-fail #sea-canvas { display: none; }
+
+/* 错词深渊：海面整体加一层水下蓝（只染背景，不遮卡片） */
+body.deep #sea::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 42, 84, 0.35);
+}
+
+/* ---------- L2：全局小船（--along 0~1 → 码头→外海） ---------- */
+
+#boat {
+  position: fixed;
+  top: 42%;
+  left: calc(8% + var(--along, 0) * 76%);
+  z-index: 1;
+  pointer-events: none;
+  transition: left 0.9s cubic-bezier(0.3, 0.7, 0.2, 1),
+              transform 0.9s ease;
+}
+
+/* 归航：退出背诵回首页时的 1.6s 慢速回港 */
+#boat.return { transition: left 1.6s ease-in-out, transform 0.9s ease; }
+
+/* 断点续背落位：跳过 CSS 过渡 */
+html.no-anim #boat { transition: none; }
+
+/* 常驻漂流：海面起伏带动的横移 + 微倾（6.2s 一循环） */
+.boat-inner {
+  display: block;
+  animation: drift 6.2s ease-in-out infinite;
+  transform-origin: 50% 60%;
+}
+
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) rotate(-2deg); }
+  50%      { transform: translate(7px, -5px) rotate(2.5deg); }
+}
+
+/* 答对·船头点水（0.6s 一次性） */
+#boat.pitch svg { animation: pitch 0.6s cubic-bezier(0.3, 0.6, 0.3, 1); }
+
+@keyframes pitch {
+  0%   { transform: translateY(0) rotate(0); }
+  35%  { transform: translateY(6px) rotate(8deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+
+/* 答错·颠簸（0.5s 一次性） */
+#boat.shake svg { animation: shake 0.5s ease-out; }
+
+@keyframes shake {
+  0%   { transform: translateX(0); }
+  20%  { transform: translateX(-8px) rotate(-5deg); }
+  45%  { transform: translateX(7px) rotate(4deg); }
+  70%  { transform: translateX(-4px) rotate(-2deg); }
+  100% { transform: translateX(0); }
+}
+
+/* 深渊重考：船沉入水下（跟随 shader 的 dive 下潜） */
+body.deep #boat {
+  transform: translateY(34px) rotate(7deg);
+  filter: brightness(0.72) saturate(0.8);
+}
+
+/* ---------- L3：内容层抬到海面之上 ---------- */
+
+.view { position: relative; z-index: 2; }
+
+/* ---------- 首页卡片入场：交错上浮 ---------- */
+
+.ver-card { animation: rise 0.5s ease-out backwards; }
+.version-cards .ver-card:nth-child(2) { animation-delay: 0.12s; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 深渊重考角标 ---------- */
+
+.deep-badge {
+  position: absolute;
+  top: -8px;
+  right: 6%;
+  padding: 3px 10px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #cfe3ff;
+  background: rgba(20, 46, 88, 0.85);
+  border: 1px solid rgba(120, 170, 240, 0.4);
+  border-radius: 999px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.4s, transform 0.4s;
+  pointer-events: none;
+}
+
+body.deep .deep-badge { opacity: 1; transform: translateY(0); }
+
+/* 深渊下的卡片描边染蓝 */
+body.deep .card { border-color: #3d5f8f; }
+
+/* ---------- 完成卡：emerge 靠岸出场 ---------- */
+
+.done-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 14, 26, 0.45);
+}
+
+.done-card {
+  width: 78%;
+  max-width: 320px;
+  padding: 28px 24px;
+  animation: emerge 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes emerge {
+  from { opacity: 0; transform: translateY(34px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.done-title { font-size: 22px; font-weight: 800; color: var(--ok); }
+
+.done-sub { margin: 8px 0 20px; font-size: 13px; color: var(--text-dim); }
+
+#btn-done-continue {
+  width: 100%;
+  padding: 11px 0;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--panel-hi);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#btn-done-continue:active { transform: scale(0.97); }
+
+/* ---------- 降级：reduced-motion 关掉一切装饰动效 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
