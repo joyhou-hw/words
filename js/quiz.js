@@ -1,16 +1,18 @@
 /* ============================================================
    链式二选一背诵引擎（M2 版：接入调度与存储）
-   核心规则（继承 M1）：
+   核心规则：
    - 题 = 题干(某词的一种语言形式) + 两个选项(另一语言形式)
-   - 用户点击选项后，【未被选中的那个选项】变成下一题的题干，
-     语言方向随之交替（英→中→英→…）
+   - 【干扰项固定变成下一题的题干】，语言方向随之交替（英→中→英→…）
+     · 选对：干扰项 = 未选中的选项，滑上去变新题干（公路逃亡感）
+     · 选错：干扰项 = 被误选的选项，下一题立即换方向考这个被认错的词；
+       原题干词不再原地换方向重考（杜绝同词视觉循环），交由插队重现
    - 判定：选中的选项与题干是同一个词 → 对；否则错
 
    M2 新增：
    - 队列供给：干扰项优先注入今日计划词（到期词+新词），
      出场即消耗，保证每日计划被背到、新词按序供给
    - 错词插队：答错的词（题干词 + 被误选的选项词）在 3~5 题后
-     作为干扰项重现，连错越多重现越近；被链式重考答对即出队
+     作为干扰项重现（下一题必作为题干重考），连错越多重现越近
    - 断点续背：每次推进后把队列与当前题现场写入 localStorage，
      重开页面恢复到原现场
    ============================================================ */
@@ -95,7 +97,7 @@ var Quiz = (function () {
   function pickWrongWord(core) {
     var pool = progress.pool;
 
-    /* 1. 到期的插队错词：作为干扰项注入，若未被选中则滑入下题题干 */
+    /* 1. 到期的插队错词：作为干扰项注入，下一题必然作为题干重考 */
     for (var i = 0; i < pool.wrong.length; i++) {
       if (pool.wrong[i].due <= pool.tick + 1) {
         var item = pool.wrong.splice(i, 1)[0];
@@ -185,7 +187,7 @@ var Quiz = (function () {
     locked = true;
 
     var chosen = q.options[index];
-    var other = q.options[1 - index];       /* 未被选中的选项 → 下一题题干 */
+    var other = q.options[1 - index];
     var ok = chosen.word.w === q.stem.word.w;
 
     stats.answered++;
@@ -207,9 +209,14 @@ var Quiz = (function () {
     els.opts[index].classList.add(ok ? 'right' : 'wrong');
     if (!ok) els.opts[1 - index].classList.add('right');
 
-    /* 0.8s 后链式推进，流程不中断；推进后保存现场（断点续背） */
+    /* 0.8s 后链式推进：干扰项（与题干不同的词）固定成为下一题题干
+       - 选对：干扰项 = 未选中的选项（与原规则一致）
+       - 选错：干扰项 = 被误选的选项，下一题立即换方向重考被认错的词
+       干扰项与题干定义上就是不同的词，链条每题必前进一个新词，
+       同词连续出现（视觉循环）在结构上不可能发生；
+       推进后保存现场（断点续背） */
     setTimeout(function () {
-      q = buildQuestion(other);
+      q = buildQuestion(ok ? other : chosen);
       render();
       locked = false;
       saveState();
