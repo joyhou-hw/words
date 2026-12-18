@@ -1,6 +1,6 @@
 /* ============================================================
    存储层（M2）：localStorage 读写封装
-   - 进度按版本隔离：wr.jr.progress / wr.all.progress
+   - 进度按关卡隔离：wr.p13 / wr.p46 / wr.jr / wr.sn（+ 旧版 wr.all）
    - 设置共用：wr.settings（M4 设置页使用，M2 读默认值）
    - 进度结构 v1 见 docs/02-架构设计.md §3.3
    ============================================================ */
@@ -8,7 +8,14 @@
 var Store = (function () {
   'use strict';
 
-  var KEY_PROGRESS = { jr: 'wr.jr.progress', all: 'wr.all.progress' };
+  /* 进度按关卡隔离；all 为旧版全量进度（UI 已无入口，导出兼容保留） */
+  var KEY_PROGRESS = {
+    p13: 'wr.p13.progress',
+    p46: 'wr.p46.progress',
+    jr: 'wr.jr.progress',
+    sn: 'wr.sn.progress',
+    all: 'wr.all.progress'
+  };
   var KEY_SETTINGS = 'wr.settings';
   var STRUCT_VER = 1;   // 进度结构版本号（用于将来迁移）
 

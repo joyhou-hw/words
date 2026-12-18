@@ -102,5 +102,5 @@ var Detail = (function () {
     wrap.addEventListener('click', function (e) { if (e.target === wrap) hide(); });
   }
 
-  return { bind: bind, show: show, hide: hide };
+  return { bind: bind, show: show, hide: hide, parse: parseF };
 })();

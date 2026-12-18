@@ -1,7 +1,7 @@
 /* ============================================================
    错词本页（M4 · F6）
-   - 版本 tab（初中/全量，进度按版本隔离）
-   - 排序：错误最多 / 正确率最低 / 字母序；学段筛选（全量版）
+   - 关卡 tab（入门/简单/中等/困难，进度按关卡隔离）
+   - 排序：错误最多 / 正确率最低 / 字母序
    - 点词 → 详情弹层（同背诵页）
    - 一键导出 CSV（UTF-8 BOM，Excel 中文不乱码）
    ============================================================ */
@@ -10,8 +10,8 @@ var Wrong = (function () {
   'use strict';
 
   var els = {};
-  var state = { version: 'jr', sort: 'errs', stage: '' };
-  var getWords = null;    // 词库获取器（app.js 注入，处理全量版懒加载）
+  var state = { version: 'jr', sort: 'errs' };
+  var getWords = null;    // 词库获取器（app.js 注入，处理高中库懒加载）
   var cache = {};         // 版本 → 词库（点词详情 / CSV 导出复用）
 
   function esc(s) {
@@ -20,7 +20,7 @@ var Wrong = (function () {
     });
   }
 
-  /* ---------- 收集 + 排序筛选 ---------- */
+  /* ---------- 收集 + 排序 ---------- */
 
   function collect(list) {
     var p = Store.loadProgress(state.version);
@@ -33,7 +33,6 @@ var Wrong = (function () {
       if (!Exporter.isWrong(rec)) continue;
       var obj = byWord[w];
       if (!obj) continue;                                  // 词库查不到（异常数据）跳过
-      if (state.stage && obj.s !== state.stage) continue;  // 学段筛选
       rows.push({
         w: w, obj: obj, rec: rec,
         errs: rec.s - rec.c,
@@ -80,25 +79,17 @@ var Wrong = (function () {
       els = domRefs;
       getWords = wordsGetter;
 
-      /* 版本 tab：切换后同步学段筛选可见性（初中版无需筛） */
+      /* 关卡 tab：切换词库（进度按关卡隔离） */
       els.tabs.forEach(function (t) {
         t.addEventListener('click', function () {
           state.version = t.dataset.v;
           els.tabs.forEach(function (x) { x.classList.toggle('selected', x === t); });
-          els.stageSel.classList.toggle('hidden', state.version !== 'all');
-          state.stage = '';
-          els.stageSel.value = '';
           render();
         });
       });
 
       els.sortSel.addEventListener('change', function () {
         state.sort = els.sortSel.value;
-        render();
-      });
-
-      els.stageSel.addEventListener('change', function () {
-        state.stage = els.stageSel.value;
         render();
       });
 

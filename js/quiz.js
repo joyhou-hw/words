@@ -30,7 +30,7 @@ var Quiz = (function () {
 
   var words = [];         // 当前词库数组
   var byWord = {};        // w → 词对象（恢复现场/插队注入时查回）
-  var byLetter = {};      // 首字母 → { 初中:[], 高中:[] }
+  var byLetter = {};      // 首字母 → { 学段: [词] }（随机干扰项同段抽取）
   var recent = [];        // 近期出现过的词条对象（随机干扰去重）
   var version = 'jr';     // 当前词库版本（存储隔离键）
   var progress = null;    // 当前版本进度（Store 加载）
@@ -49,13 +49,21 @@ var Quiz = (function () {
 
   function text(node) { return node.lang === 'en' ? node.word.w : node.word.d; }
 
+  /* HTML 转义：题干 innerHTML 渲染（音标/拆解）安全前置 */
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   function buildIndex(list) {
     byWord = {};
     byLetter = {};
     list.forEach(function (w) {
       byWord[w.w] = w;
       var c = (w.w.trim().charAt(0) || '?').toLowerCase();
-      if (!byLetter[c]) byLetter[c] = { '初中': [], '高中': [] };
+      if (!byLetter[c]) byLetter[c] = {};
+      if (!byLetter[c][w.s]) byLetter[c][w.s] = [];
       byLetter[c][w.s].push(w);
     });
   }
@@ -167,8 +175,30 @@ var Quiz = (function () {
 
   /* ---------- 渲染（DOM 节点复用，长会话不涨内存） ---------- */
 
+  /* 题干渲染：英文题干 = 词 + 音标 + 三色拆解同卡展示（背诵时即时可读）；
+     中文题干保持释义大字（保持原有视觉节奏） */
+  function renderStem() {
+    if (q.stem.lang !== 'en') {
+      els.stem.classList.remove('stem-en');
+      els.stem.textContent = text(q.stem);
+      return;
+    }
+    var w = q.stem.word;
+    els.stem.classList.add('stem-en');
+    var html = '<div class="stem-word">' + esc(w.w) + '</div>';
+    if (w.p) html += '<div class="stem-phon">' + esc(w.p) + '</div>';
+    if (w.f) {
+      html += '<div class="stem-mor">' + Detail.parse(w.f).map(function (p) {
+        return '<span class="mor mor-' + p.kind + '">' + esc(p.morph) +
+          (p.mean ? '<i class="mor-mean">' + esc(p.mean) + '</i>' : '') +
+          '</span>';
+      }).join('<span class="mor-plus">+</span>') + '</div>';
+    }
+    els.stem.innerHTML = html;
+  }
+
   function render() {
-    els.stem.textContent = text(q.stem);
+    renderStem();
     for (var i = 0; i < 2; i++) {
       els.opts[i].textContent = text(q.options[i]);
       els.opts[i].classList.remove('right', 'wrong', 'slide-in-opt');
@@ -328,7 +358,7 @@ var Quiz = (function () {
       });
     },
 
-    /* 开始会话：list=词库数组，ver='jr'|'all'
+    /* 开始会话：list=词库数组，ver='p13'|'p46'|'jr'|'sn'（进度按关卡隔离）
        - 新的一天或无现场：生成今日计划（到期词+新词），从计划头开始
        - 当天已有现场：直接恢复到上次中断的那道题 */
     start: function (list, ver) {

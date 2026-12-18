@@ -1,14 +1,16 @@
 /* ============================================================
    导入导出模块（M4 · F6/F8/F10）
    - CSV：错词本导出（UTF-8 BOM 头，Excel 打开中文不乱码）
-   - JSON：全量进度备份（两版本进度 + 设置）/ 恢复导入
+   - JSON：全量进度备份（四关卡进度 + 旧版全量 + 设置）/ 恢复导入
    - 清除：本机全部学习数据（含设置）
    ============================================================ */
 
 var Exporter = (function () {
   'use strict';
 
-  var KEYS = ['wr.jr.progress', 'wr.all.progress', 'wr.settings'];
+  /* 四关卡进度 + 旧版全量进度（兼容旧备份）+ 设置 */
+  var KEYS = ['wr.p13.progress', 'wr.p46.progress', 'wr.jr.progress', 'wr.sn.progress',
+    'wr.all.progress', 'wr.settings'];
 
   /* ---------- 通用下载（Blob + a[download]，零依赖） ---------- */
 

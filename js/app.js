@@ -1,7 +1,8 @@
 /* ============================================================
-   路由与页面装配（M4 版）
-   hash 路由：#home · #quiz?v=jr|all · #stats · #wrong · #settings
-   - 词库加载策略：默认只载初中版，选全量时动态注入 words-all.js
+   路由与页面装配（M6 版：四关卡 + 题干富展示）
+   hash 路由：#home · #quiz?v=p13|p46|jr|sn · #stats · #wrong · #settings
+   - 关卡：入门（小学1-3）/ 简单（小学4-6）/ 中等（初中）/ 困难（高中）
+   - 词库加载：小学两库 + 初中随首屏载入；高中进入时动态注入 words-all.js 过滤
    - 设置页：四档每日词量 + JSON 备份导出/导入 + 清除数据
    - M3 海景状态随路由切换（详见 docs/04-M3 §5 映射表）
    ============================================================ */
@@ -32,21 +33,29 @@
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
   }
 
-  /* ---------- 词库版本 ---------- */
+  /* ---------- 词库关卡（四档：入门/简单/中等/困难） ---------- */
+
+  var VERSIONS = ['p13', 'p46', 'jr', 'sn'];
+
+  /* 困难（高中）：从全量库过滤高中词（与初中零重复） */
+  function seniorList() {
+    return window.WORDS_A
+      ? window.WORDS_A.filter(function (w) { return w.s === '高中'; })
+      : [];
+  }
 
   function wordsOf(version, callback) {
-    if (version === 'jr') {
-      callback(window.WORDS_J.slice());
-      return;
-    }
-    /* 全量版：首次进入时动态注入词库脚本，之后复用缓存 */
+    if (version === 'p13') { callback(window.WORDS_P13.slice()); return; }
+    if (version === 'p46') { callback(window.WORDS_P46.slice()); return; }
+    if (version === 'jr') { callback(window.WORDS_J.slice()); return; }
+    /* 困难（高中）：首次进入时动态注入全量词库后过滤，之后复用缓存 */
     if (window.WORDS_A) {
-      callback(window.WORDS_A.slice());
+      callback(seniorList());
       return;
     }
     var s = document.createElement('script');
     s.src = 'data/words-all.js';
-    s.onload = function () { callback(window.WORDS_A ? window.WORDS_A.slice() : []); };
+    s.onload = function () { callback(seniorList()); };
     document.head.appendChild(s);
   }
 
@@ -85,8 +94,7 @@
   }
 
   function refreshOverviews() {
-    updateOverview('jr');
-    updateOverview('all');
+    VERSIONS.forEach(updateOverview);
   }
 
   /* ---------- 路由 ---------- */
@@ -120,7 +128,7 @@
     }
 
     if (r.name === 'quiz') {
-      var version = r.params.v === 'all' ? 'all' : 'jr';
+      var version = VERSIONS.indexOf(r.params.v) > -1 ? r.params.v : 'jr';
       seaToQuiz(version);
       wordsOf(version, function (list) { Quiz.start(list, version); });
       return;
@@ -239,11 +247,10 @@
     line: document.getElementById('stats-line')
   });
 
-  /* 错词本（注入词库获取器，处理全量版懒加载） */
+  /* 错词本（注入词库获取器，处理高中库懒加载） */
   Wrong.bind({
     tabs: document.querySelectorAll('.wtab'),
     sortSel: document.getElementById('wrong-sort'),
-    stageSel: document.getElementById('wrong-stage'),
     csv: document.getElementById('btn-wrong-csv'),
     list: document.getElementById('wrong-list'),
     empty: document.getElementById('wrong-empty')
@@ -267,7 +274,7 @@
     Sea.surge(1.2);
   });
 
-  /* ---------- 每日词量（难度）：首页快捷两档 ---------- */
+  /* ---------- 每日词量：首页快捷四档 ---------- */
 
   var diffChips = document.querySelectorAll('.diff-chip');
 
@@ -341,7 +348,7 @@
 
   /* 清除数据：二次确认后清空本机全部数据 */
   document.getElementById('btn-clear-data').addEventListener('click', function () {
-    if (!window.confirm('确定清除全部学习数据？\n两版本进度与设置都会被删除，且不可恢复。')) return;
+    if (!window.confirm('确定清除全部学习数据？\n各关卡进度与设置都会被删除，且不可恢复。')) return;
     Exporter.clearAll();
     toast('数据已清除，正在刷新…');
     setTimeout(function () { location.reload(); }, 900);

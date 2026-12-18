@@ -4,7 +4,7 @@
    - 30 天正确率折线：canvas 2D 手绘（零库），无数据天留空档
    - 航行等级：已学词数驱动的称号进阶（适配海景主题，
      替代需求文档的街景主题解锁进度）
-   - 数据合并两版本（jr + all）
+   - 数据合并四关卡（入门/简单/中等/困难，已学词按词去重）
    ============================================================ */
 
 var Stats = (function () {
@@ -30,16 +30,19 @@ var Stats = (function () {
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
-  /* ---------- 数据聚合（合并两版本） ---------- */
+  /* ---------- 数据聚合（合并四关卡 + 旧版全量，已学词按词去重） ---------- */
 
   function collect() {
     var hist = {};   // 按天 { a, c }
-    var learned = 0, wrongCount = 0;
-    ['jr', 'all'].forEach(function (v) {
+    var recs = {};   // 词 → 合并记录（同词多关卡只计一次，出现/答对累加）
+    ['p13', 'p46', 'jr', 'sn', 'all'].forEach(function (v) {
       var p = Store.loadProgress(v);
       for (var w in p.words) {
-        learned++;
-        if (Exporter.isWrong(p.words[w])) wrongCount++;
+        var r = p.words[w];
+        if (!recs[w]) recs[w] = { s: 0, c: 0, e: 0 };
+        recs[w].s += r.s || 0;
+        recs[w].c += r.c || 0;
+        if (r.e > recs[w].e) recs[w].e = r.e;
       }
       var h = p.history || {};
       for (var d in h) {
@@ -48,6 +51,11 @@ var Stats = (function () {
         hist[d].c += h[d].c || 0;
       }
     });
+    var learned = 0, wrongCount = 0;
+    for (var w in recs) {
+      learned++;
+      if (Exporter.isWrong(recs[w])) wrongCount++;
+    }
     return { hist: hist, learned: learned, wrongCount: wrongCount };
   }
 
