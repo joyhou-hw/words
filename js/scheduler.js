@@ -1,7 +1,7 @@
 /* ============================================================
    调度层（M2）：每日计划 + 间隔重复
    - 间隔序列：1-2-4-7-15 天（答对进阶，答错归零明日重现）
-   - 每日计划 = 到期词（due ≤ today，按 due 升序）+ 新词（词表原序）
+   - 每日计划 = 到期词（due ≤ today，按 due 升序）+ 新词（随机抽取）
    ============================================================ */
 
 var Scheduler = (function () {
@@ -19,13 +19,22 @@ var Scheduler = (function () {
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
+  /* Fisher-Yates 洗牌（原地打乱） */
+  function shuffle(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
   return {
     INTERVALS: INTERVALS,
     addDays: addDays,
 
     /* 每日计划：返回词数组（到期词在前，新词在后）
        - 到期词：已学且 due ≤ today，按 due 升序（最久未复习的先出）
-       - 新词：词表原顺序（A→Z）取未学过的 dailyNew 个 */
+       - 新词：从未学词中随机抽取 dailyNew 个（洗牌，避免固定从 a 开始） */
     planToday: function (progress, wordList, dailyNew) {
       var today = Store.nowDateStr();
       var learned = progress.words;
@@ -40,9 +49,11 @@ var Scheduler = (function () {
       });
 
       var newList = [];
-      for (var i = 0; i < wordList.length && newList.length < dailyNew; i++) {
+      for (var i = 0; i < wordList.length; i++) {
         if (!learned[wordList[i].w]) newList.push(wordList[i].w);
       }
+      shuffle(newList);
+      if (newList.length > dailyNew) newList.length = dailyNew;
       return dueList.concat(newList);
     },
 
