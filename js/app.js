@@ -1,8 +1,9 @@
 /* ============================================================
-   路由与页面装配（M2 版）
-   hash 路由：#home 首页 · #quiz?v=jr|all 背诵页
+   路由与页面装配（M4 版）
+   hash 路由：#home · #quiz?v=jr|all · #stats · #wrong · #settings
    - 词库加载策略：默认只载初中版，选全量时动态注入 words-all.js
-   - 首页显示各版本学习概览（来自 localStorage 进度）
+   - 设置页：四档每日词量 + JSON 备份导出/导入 + 清除数据
+   - M3 海景状态随路由切换（详见 docs/04-M3 §5 映射表）
    ============================================================ */
 
 (function () {
@@ -10,6 +11,26 @@
 
   var viewHome = document.getElementById('view-home');
   var viewQuiz = document.getElementById('view-quiz');
+  var viewStats = document.getElementById('view-stats');
+  var viewWrong = document.getElementById('view-wrong');
+  var viewSettings = document.getElementById('view-settings');
+
+  /* ---------- 轻提示 toast（导入/清除等操作的反馈） ---------- */
+
+  var toastTimer = null;
+
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
 
   /* ---------- 词库版本 ---------- */
 
@@ -86,20 +107,31 @@
     return out;
   }
 
+  var VIEWS = {
+    home: viewHome, quiz: viewQuiz, stats: viewStats,
+    wrong: viewWrong, settings: viewSettings
+  };
+
   function route() {
     var r = currentRoute();
+    var target = VIEWS[r.name] || viewHome;
+    for (var k in VIEWS) {
+      VIEWS[k].classList.toggle('hidden', VIEWS[k] !== target);
+    }
+
     if (r.name === 'quiz') {
       var version = r.params.v === 'all' ? 'all' : 'jr';
-      viewHome.classList.add('hidden');
-      viewQuiz.classList.remove('hidden');
       seaToQuiz(version);
       wordsOf(version, function (list) { Quiz.start(list, version); });
-    } else {
-      viewQuiz.classList.add('hidden');
-      viewHome.classList.remove('hidden');
-      seaToHome();
-      refreshOverviews(); // 从背诵页返回时刷新概览
+      return;
     }
+
+    /* 非背诵页 = 回港停泊（镜头与小船归位） */
+    seaToHome();
+    if (r.name === 'stats') Stats.render();
+    else if (r.name === 'wrong') Wrong.render();
+    else if (r.name === 'settings') refreshSetChips();
+    else refreshOverviews(); // 从背诵页返回时刷新概览
   }
 
   /* ---------- 海景状态（详见 docs/04-M3 §5 映射表） ---------- */
@@ -123,7 +155,7 @@
     boat.classList.remove('return');
   }
 
-  /* 返回首页：归航 1.6s 回港停泊 */
+  /* 返回首页/港口页：归航 1.6s 回港停泊 */
   function seaToHome() {
     document.body.classList.remove('deep'); // 兜底：退出时清掉深渊滤镜
     Sea.set({
@@ -155,11 +187,16 @@
     });
   });
 
-  document.getElementById('btn-exit').addEventListener('click', function () {
-    location.hash = '#home';
+  /* 各页返回按钮统一回首页 */
+  ['btn-exit', 'btn-stats-exit', 'btn-wrong-exit', 'btn-set-exit'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function () {
+      location.hash = '#home';
+    });
   });
 
   window.addEventListener('hashchange', route);
+
+  /* ---------- 模块装配 ---------- */
 
   /* 绑定背诵引擎的 DOM（固定节点，只绑一次） */
   Quiz.bind({
@@ -171,6 +208,46 @@
     dayFill: document.getElementById('day-fill'),
     doneWrap: document.getElementById('done-wrap')
   });
+
+  /* 单词详情弹层（背诵页 + 错词本共用） */
+  Detail.bind({
+    wrap: document.getElementById('detail-wrap'),
+    word: document.getElementById('dt-word'),
+    phon: document.getElementById('dt-phon'),
+    badge: document.getElementById('dt-badge'),
+    f: document.getElementById('dt-f'),
+    fSec: document.getElementById('dt-f-sec'),
+    legend: document.getElementById('dt-legend'),
+    g: document.getElementById('dt-g'),
+    gSec: document.getElementById('dt-g-sec'),
+    h: document.getElementById('dt-h'),
+    hSec: document.getElementById('dt-h-sec'),
+    close: document.getElementById('detail-close'),
+    cont: document.getElementById('dt-continue')
+  });
+
+  /* 统计页 */
+  Stats.bind({
+    kpiLearned: document.getElementById('kpi-learned'),
+    kpiAnswered: document.getElementById('kpi-answered'),
+    kpiAcc: document.getElementById('kpi-acc'),
+    kpiStreak: document.getElementById('kpi-streak'),
+    rankName: document.getElementById('rank-name'),
+    rankDesc: document.getElementById('rank-desc'),
+    rankNext: document.getElementById('rank-next'),
+    rankFill: document.getElementById('rank-fill'),
+    line: document.getElementById('stats-line')
+  });
+
+  /* 错词本（注入词库获取器，处理全量版懒加载） */
+  Wrong.bind({
+    tabs: document.querySelectorAll('.wtab'),
+    sortSel: document.getElementById('wrong-sort'),
+    stageSel: document.getElementById('wrong-stage'),
+    csv: document.getElementById('btn-wrong-csv'),
+    list: document.getElementById('wrong-list'),
+    empty: document.getElementById('wrong-empty')
+  }, wordsOf);
 
   /* 完成卡「继续加练」：收卡，海面回到航行态（镜头留在外海继续游弋） */
   document.getElementById('btn-done-continue').addEventListener('click', function () {
@@ -190,7 +267,7 @@
     Sea.surge(1.2);
   });
 
-  /* ---------- 每日词量（难度）：简单 20 / 困难 50 ---------- */
+  /* ---------- 每日词量（难度）：首页快捷两档 ---------- */
 
   var diffChips = document.querySelectorAll('.diff-chip');
 
@@ -210,8 +287,69 @@
     });
   });
 
-  refreshDiff(); // 打开时按已存设置点亮对应档位
+  /* ---------- 设置页 ---------- */
 
+  var setChips = document.querySelectorAll('#daily-chips .set-chip');
+
+  function refreshSetChips() {
+    var n = Store.loadSettings().dailyNew;
+    setChips.forEach(function (c) {
+      c.classList.toggle('selected', parseInt(c.dataset.n, 10) === n);
+    });
+  }
+
+  setChips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      var s = Store.loadSettings();
+      s.dailyNew = parseInt(c.dataset.n, 10);
+      Store.saveSettings(s);
+      refreshSetChips();
+      refreshDiff(); // 首页快捷档同步点亮
+    });
+  });
+
+  /* JSON 导出：全量进度 + 设置打包下载 */
+  document.getElementById('btn-export-json').addEventListener('click', function () {
+    Exporter.exportJSON();
+    toast('备份文件已开始下载');
+  });
+
+  /* JSON 导入：选文件 → 校验写回 → 刷新生效 */
+  var importFile = document.getElementById('import-file');
+
+  document.getElementById('btn-import-json').addEventListener('click', function () {
+    importFile.value = ''; // 允许连续导入同一文件
+    importFile.click();
+  });
+
+  importFile.addEventListener('change', function () {
+    var file = importFile.files && importFile.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var n = Exporter.importJSON(reader.result);
+        if (n <= 0) { toast('这不是有效的单词跑酷备份文件'); return; }
+        toast('已恢复 ' + n + ' 项数据，正在刷新…');
+        setTimeout(function () { location.reload(); }, 900);
+      } catch (e) {
+        toast('导入失败：' + (e && e.message ? e.message : '文件格式不正确'));
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  /* 清除数据：二次确认后清空本机全部数据 */
+  document.getElementById('btn-clear-data').addEventListener('click', function () {
+    if (!window.confirm('确定清除全部学习数据？\n两版本进度与设置都会被删除，且不可恢复。')) return;
+    Exporter.clearAll();
+    toast('数据已清除，正在刷新…');
+    setTimeout(function () { location.reload(); }, 900);
+  });
+
+  /* ---------- 启动 ---------- */
+
+  refreshDiff(); // 打开时按已存设置点亮对应档位
   refreshOverviews();
   route();
 })();

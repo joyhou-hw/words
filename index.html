@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>单词跑酷 WordRunner</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <meta name="theme-color" content="#0b1622">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -54,6 +58,14 @@
         <span class="ver-progress" id="overview-all">尚未开始</span>
       </button>
     </nav>
+
+    <!-- 功能入口：统计 / 错词本 / 设置 -->
+    <nav class="home-links" aria-label="功能入口">
+      <a class="home-link" href="#stats">学习统计</a>
+      <a class="home-link" href="#wrong">错词本</a>
+      <a class="home-link" href="#settings">设置</a>
+    </nav>
+
     <p class="foot-note">数据仅保存在本机浏览器</p>
   </section>
 
@@ -77,7 +89,7 @@
     <main class="stage">
       <!-- 题干滑轨：上题未选中的选项会滑到这里变成新题干 -->
       <div class="stem-zone">
-        <div class="card stem" id="stem-card"></div>
+        <div class="card stem" id="stem-card" title="点击查看单词详情"></div>
         <!-- 错词深渊重考角标（q.deep 时显示） -->
         <span class="deep-badge" id="deep-badge">深渊重考</span>
       </div>
@@ -88,7 +100,7 @@
         <button class="card option" id="opt-1"></button>
       </div>
 
-      <p class="hint">点击正确的一项 · 选错不打断，继续向前</p>
+      <p class="hint">点击正确的一项 · 点词卡可看拆解 · 选错不打断，继续向前</p>
     </main>
 
     <!-- 当日计划完成卡（一次性弹出，可继续加练） -->
@@ -102,11 +114,145 @@
     </div>
   </section>
 
+  <!-- ============ 学习统计 #stats ============ -->
+  <section id="view-stats" class="view hidden">
+    <header class="page-top">
+      <button id="btn-stats-exit" class="btn-exit" title="返回首页">← 返回</button>
+      <h2 class="page-title">学习统计</h2>
+      <span class="btn-exit-spacer"></span>
+    </header>
+
+    <div class="page-body">
+      <div class="kpi-grid">
+        <div class="kpi"><span class="kpi-num" id="kpi-learned">0</span><span class="kpi-cap">已学词</span></div>
+        <div class="kpi"><span class="kpi-num" id="kpi-answered">0</span><span class="kpi-cap">累计答题</span></div>
+        <div class="kpi"><span class="kpi-num" id="kpi-acc">—</span><span class="kpi-cap">总正确率</span></div>
+        <div class="kpi"><span class="kpi-num" id="kpi-streak">0 天</span><span class="kpi-cap">连续打卡</span></div>
+      </div>
+
+      <div class="panel-block">
+        <p class="block-title">近 30 天正确率</p>
+        <canvas id="stats-line"></canvas>
+      </div>
+
+      <div class="panel-block">
+        <p class="block-title">航行等级</p>
+        <p class="rank-name" id="rank-name">港湾学徒</p>
+        <p class="rank-desc" id="rank-desc">从码头启程</p>
+        <div class="rank-bar"><div class="rank-fill" id="rank-fill"></div></div>
+        <p class="rank-next" id="rank-next"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 错词本 #wrong ============ -->
+  <section id="view-wrong" class="view hidden">
+    <header class="page-top">
+      <button id="btn-wrong-exit" class="btn-exit" title="返回首页">← 返回</button>
+      <h2 class="page-title">错词本</h2>
+      <span class="btn-exit-spacer"></span>
+    </header>
+
+    <div class="page-body">
+      <nav class="wrong-tabs">
+        <button class="wtab selected" data-v="jr">初中版</button>
+        <button class="wtab" data-v="all">全量版</button>
+      </nav>
+
+      <div class="wrong-tools">
+        <select id="wrong-sort" class="wtool-sel" aria-label="排序">
+          <option value="errs">错误最多</option>
+          <option value="acc">正确率最低</option>
+          <option value="az">字母序</option>
+        </select>
+        <select id="wrong-stage" class="wtool-sel hidden" aria-label="学段筛选">
+          <option value="">全部学段</option>
+          <option value="初中">初中</option>
+          <option value="高中">高中</option>
+        </select>
+        <button id="btn-wrong-csv" class="wtool-btn">导出 CSV</button>
+      </div>
+
+      <ul id="wrong-list" class="wrong-list"></ul>
+      <p id="wrong-empty" class="wrong-empty hidden">暂无错词 · 一路顺风顺水</p>
+    </div>
+  </section>
+
+  <!-- ============ 设置 #settings ============ -->
+  <section id="view-settings" class="view hidden">
+    <header class="page-top">
+      <button id="btn-set-exit" class="btn-exit" title="返回首页">← 返回</button>
+      <h2 class="page-title">设置</h2>
+      <span class="btn-exit-spacer"></span>
+    </header>
+
+    <div class="page-body">
+      <div class="set-group">
+        <p class="set-label">每日新词数</p>
+        <div class="set-chips" id="daily-chips">
+          <button class="set-chip" data-n="10">10</button>
+          <button class="set-chip" data-n="20">20</button>
+          <button class="set-chip" data-n="30">30</button>
+          <button class="set-chip" data-n="50">50</button>
+        </div>
+        <p class="set-note">改动自下一轮计划生效（新的一天，或点「再来一轮」）</p>
+      </div>
+
+      <div class="set-group">
+        <p class="set-label">数据备份</p>
+        <button class="set-btn" id="btn-export-json">导出备份（JSON）</button>
+        <button class="set-btn" id="btn-import-json">导入备份（JSON）</button>
+        <input type="file" id="import-file" accept="application/json,.json" class="hidden">
+        <p class="set-note">换设备 / 清缓存前先导出，导入可完整恢复两版本进度</p>
+      </div>
+
+      <div class="set-group">
+        <p class="set-label">危险区</p>
+        <button class="set-btn danger" id="btn-clear-data">清除全部数据</button>
+        <p class="set-note">清空两版本进度与设置，不可恢复 · 建议先导出备份</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 单词详情弹层（全页面共用） ============ -->
+  <div class="detail-wrap hidden" id="detail-wrap">
+    <div class="card detail-card">
+      <button class="detail-x" id="detail-close" title="关闭">✕</button>
+      <p class="dt-word" id="dt-word"></p>
+      <p class="dt-phon hidden" id="dt-phon"></p>
+      <p class="dt-badge hidden" id="dt-badge"></p>
+
+      <div class="dt-sec hidden" id="dt-f-sec">
+        <p class="dt-sec-title">拆解</p>
+        <p class="dt-f" id="dt-f"></p>
+        <p class="dt-legend hidden" id="dt-legend">
+          <span class="lg pre">前缀</span><span class="lg root">词根</span><span class="lg suf">后缀</span>
+        </p>
+      </div>
+
+      <div class="dt-sec hidden" id="dt-g-sec">
+        <p class="dt-sec-title">词族谱</p>
+        <p class="dt-g" id="dt-g"></p>
+      </div>
+
+      <div class="dt-sec hidden" id="dt-h-sec">
+        <p class="dt-sec-title">词源</p>
+        <p class="dt-h" id="dt-h"></p>
+      </div>
+
+      <button class="dt-continue" id="dt-continue">继续</button>
+    </div>
+  </div>
+
   <!-- 词库：默认只载初中版，全量版进入时动态注入（节省首屏流量） -->
   <script src="data/words-junior.js"></script>
   <script src="js/store.js"></script>
   <script src="js/scheduler.js"></script>
   <script src="js/sea.js"></script>
+  <script src="js/detail.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/wrong.js"></script>
   <script src="js/quiz.js"></script>
   <script src="js/app.js"></script>
 </body>

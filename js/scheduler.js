@@ -59,7 +59,8 @@ var Scheduler = (function () {
 
     /* 判定更新：一次作答后更新该词的进度记录
        - 答对：iv 进阶（封顶 4），due = today + intervals[iv]，连错清零
-       - 答错：iv 归零，due = 明天，连错 +1（会话内插队权重） */
+       - 答错：iv 归零，due = 明天，连错 +1（会话内插队权重），
+              le = 最近一次答错的日期（M4 错词本「最近错误日期」用） */
     applyResult: function (progress, wordObj, ok) {
       var w = wordObj.w;
       var rec = progress.words[w] || { s: 0, c: 0, iv: 0, due: null, e: 0 };
@@ -74,6 +75,7 @@ var Scheduler = (function () {
         rec.iv = 0;
         rec.due = addDays(today, 1);
         rec.e++;
+        rec.le = today;
       }
       progress.words[w] = rec;
       return rec;

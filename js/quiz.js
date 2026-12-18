@@ -229,6 +229,12 @@ var Quiz = (function () {
     if (ok) stats.correct++;
     progress.pool.tick++;
 
+    /* 按天统计（M4 统计页/打卡数据源）：以“题”为口径 */
+    var dStr = Store.nowDateStr();
+    var h = progress.history[dStr] || (progress.history[dStr] = { a: 0, c: 0 });
+    h.a++;
+    if (ok) h.c++;
+
     /* 判定回调 → 调度器更新进度（间隔重复） */
     Scheduler.applyResult(progress, q.stem.word, ok);
     if (ok) {
@@ -243,6 +249,17 @@ var Quiz = (function () {
     /* 反馈：答对绿闪；答错红闪 + 正确项绿闪 */
     els.opts[index].classList.add(ok ? 'right' : 'wrong');
     if (!ok) els.opts[1 - index].classList.add('right');
+
+    /* 答错且该词有拆解/彩蛋数据：反馈闪完后自动弹详情层（F4），
+       帮助当场记住；弹层只盖在已推进的新题之上，关闭即继续，不打断流 */
+    if (!ok) {
+      var wrongStem = q.stem.word;
+      setTimeout(function () {
+        if (wrongStem.f || wrongStem.g || wrongStem.h) {
+          Detail.show(wrongStem, progress.words[wrongStem.w]);
+        }
+      }, FEEDBACK_MS + 60);
+    }
 
     /* 海景动效（docs/04-M3 §5-3/4/6）：答对冲刺前进；答错水线上涌颠簸；
        深渊题答对 → 浮回海面 + 冲刺出水 */
@@ -304,6 +321,10 @@ var Quiz = (function () {
       els = domRefs;
       els.opts.forEach(function (el, i) {
         el.addEventListener('click', function () { choose(i); });
+      });
+      /* 点题干卡查看当前词详情（F4 主动入口） */
+      els.stem.addEventListener('click', function () {
+        if (q) Detail.show(q.stem.word, progress.words[q.stem.word.w]);
       });
     },
 

@@ -30,7 +30,8 @@ var Store = (function () {
       pool: { queue: [], wrong: [], head: null, tick: 0 },
       /* queue: 今日计划剩余词；wrong: 会话内插队错词 [{w,due}];
          head: 当前题现场（断点续背）；tick: 今日已答题号（插队计量） */
-      today: { date: nowDateStr(), planTotal: 0, consumed: 0 }
+      today: { date: nowDateStr(), planTotal: 0, consumed: 0 },
+      history: {}   // 按天统计（M4）：{ 'YYYY-MM-DD': { a:答题数, c:正确数 } }
     };
   }
 
@@ -46,6 +47,7 @@ var Store = (function () {
         // 结构字段兜底（旧数据升级预留）
         if (!data.pool) data.pool = emptyProgress().pool;
         if (!data.today) data.today = emptyProgress().today;
+        if (!data.history) data.history = {};  // M4 前的旧进度无按天统计
         return data;
       } catch (e) {
         return emptyProgress(); // 解析失败（脏数据）→ 从头开始，不中断背诵
