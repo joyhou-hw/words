@@ -178,6 +178,40 @@
     Sea.set({ zoom: 1.1, horizon: .2, beam: .4, time: Sea.dayTime() });
   });
 
+  /* 完成卡「再来一轮」：按当前难度重排计划，小船归零重新出航 */
+  document.getElementById('btn-done-again').addEventListener('click', function () {
+    Quiz.restart();
+    Sea.set({
+      x: .3,
+      zoom: window.innerWidth < 760 ? 1.12 : 1.1,
+      horizon: .2, beam: .4,
+      time: Sea.dayTime(), sweep: false
+    });
+    Sea.surge(1.2);
+  });
+
+  /* ---------- 每日词量（难度）：简单 20 / 困难 50 ---------- */
+
+  var diffChips = document.querySelectorAll('.diff-chip');
+
+  function refreshDiff() {
+    var n = Store.loadSettings().dailyNew;
+    diffChips.forEach(function (c) {
+      c.classList.toggle('selected', parseInt(c.dataset.n, 10) === n);
+    });
+  }
+
+  diffChips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      var s = Store.loadSettings();
+      s.dailyNew = parseInt(c.dataset.n, 10);
+      Store.saveSettings(s);
+      refreshDiff();
+    });
+  });
+
+  refreshDiff(); // 打开时按已存设置点亮对应档位
+
   refreshOverviews();
   route();
 })();

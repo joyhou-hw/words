@@ -35,6 +35,13 @@
   <section id="view-home" class="view">
     <h1 class="logo">单词跑酷</h1>
     <p class="slogan">向前跑，词不停</p>
+
+    <!-- 每日词量（难度）：影响新的一轮 / 新的一天的计划词数 -->
+    <nav class="diff-row" aria-label="每日词量">
+      <button class="diff-chip" data-n="20">简单 · 每天 20 词</button>
+      <button class="diff-chip" data-n="50">困难 · 每天 50 词</button>
+    </nav>
+
     <nav class="version-cards">
       <button class="ver-card" data-v="jr">
         <span class="ver-name">初中版</span>
@@ -53,7 +60,7 @@
   <!-- ============ 背诵页 #quiz ============ -->
   <section id="view-quiz" class="view hidden">
     <header class="quiz-top">
-      <button id="btn-exit" class="btn-exit" title="返回首页">←</button>
+      <button id="btn-exit" class="btn-exit" title="返回首页">← 返回</button>
       <div class="quiz-info">
         <span id="q-count">第 1 题</span>
         <span id="q-acc"></span>
@@ -89,6 +96,7 @@
       <div class="card done-card" id="done-card">
         <p class="done-title">今日计划完成</p>
         <p class="done-sub">船已靠岸 · 灯塔为你亮着</p>
+        <button id="btn-done-again">再来一轮</button>
         <button id="btn-done-continue">继续自由加练</button>
       </div>
     </div>

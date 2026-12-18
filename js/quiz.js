@@ -276,6 +276,27 @@ var Quiz = (function () {
     }, FEEDBACK_MS);
   }
 
+  /* ---------- 计划 ---------- */
+
+  /* 排一轮新计划（新的一天 / 再来一轮共用）：
+     到期词在前 + 新词在后，生成第一题；词库耗尽时随机抽词纯复习 */
+  function planFresh(dailyNew) {
+    var plan = Scheduler.planToday(progress, words, dailyNew);
+    if (!plan.length) {
+      plan = words.slice().sort(function () { return Math.random() - 0.5; })
+        .slice(0, dailyNew).map(function (o) { return o.w; });
+    }
+    progress.pool.queue = plan;
+    progress.pool.wrong = [];  // 插队是会话内的，跨天/跨轮由 due 体系接管
+    progress.pool.tick = 0;
+    progress.today = { date: Store.nowDateStr(), planTotal: plan.length, consumed: 0 };
+
+    var firstW = plan.shift();
+    progress.today.consumed++;
+    var firstWord = byWord[firstW] || pick(words);
+    q = buildQuestion({ word: firstWord, lang: 'en' });
+  }
+
   /* ---------- 对外接口 ---------- */
 
   return {
@@ -310,23 +331,26 @@ var Quiz = (function () {
       }
 
       if (needPlan) {
-        /* 新的一天：重排今日计划（隔天到期词在此浮现） */
-        var settings = Store.loadSettings();
-        var plan = Scheduler.planToday(progress, list, settings.dailyNew);
-        progress.pool.queue = plan;
-        progress.pool.wrong = [];  // 插队是会话内的，跨天由 due 体系接管
-        progress.pool.tick = 0;
-        progress.today = { date: today, planTotal: plan.length, consumed: 0 };
-
-        var firstW = plan.shift();
-        progress.today.consumed++;
-        var firstWord = byWord[firstW] || pick(words);
-        q = buildQuestion({ word: firstWord, lang: 'en' });
-      } else {
-        /* 已完成过计划的现场：完成卡不再重弹（§5-10 恢复不播动画） */
-        doneShown = !!(progress.today.planTotal &&
-                       progress.today.consumed >= progress.today.planTotal);
+        planFresh(Store.loadSettings().dailyNew);
       }
+      /* 今日已完成过计划：正常弹完成卡（提供「再来一轮」入口） */
+      render();
+      saveState();
+    },
+
+    /* 再来一轮：按当前难度（每日词量）重排一轮计划，小船归零重新出航
+       - 仍到期的错词 + 后续新词，与「新的一天」同一套规划逻辑 */
+    restart: function () {
+      if (!words.length) return;
+      recent = [];
+      stats = { answered: 0, correct: 0 };
+      deepNext = false;
+      doneShown = false;
+      document.body.classList.remove('deep');
+      Sea.set({ dive: 0, dim: 0 });
+      progress = Store.loadProgress(version);
+      planFresh(Store.loadSettings().dailyNew);
+      if (els.doneWrap) els.doneWrap.classList.add('hidden');
       render();
       saveState();
     }

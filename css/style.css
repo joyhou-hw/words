@@ -50,13 +50,40 @@ body {
   font-size: 40px;
   font-weight: 800;
   letter-spacing: 2px;
-  background: linear-gradient(90deg, var(--accent), #9d6bff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fff;
+  text-shadow: 0 2px 26px rgba(8, 18, 36, .65);
 }
 
-.slogan { margin: 10px 0 40px; color: var(--text-dim); font-size: 15px; letter-spacing: 6px; }
+.slogan {
+  margin: 10px 0 26px;
+  color: rgba(255, 255, 255, .85);
+  font-size: 15px;
+  letter-spacing: 6px;
+  text-shadow: 0 1px 12px rgba(8, 18, 36, .6);
+}
+
+/* ---------- 每日词量（难度）选择 ---------- */
+
+.diff-row { display: flex; gap: 10px; justify-content: center; margin: 0 0 30px; }
+
+.diff-chip {
+  padding: 7px 16px;
+  font-size: 13px;
+  font-family: inherit;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, .85);
+  background: rgba(12, 22, 42, .45);
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.diff-chip.selected {
+  color: #14243c;
+  background: #fff;
+  border-color: #fff;
+  font-weight: 700;
+}
 
 .version-cards { display: flex; flex-direction: column; gap: 16px; }
 
@@ -106,7 +133,12 @@ body {
   letter-spacing: 1px;
 }
 
-.foot-note { margin-top: 40px; font-size: 12px; color: var(--text-dim); }
+.foot-note {
+  margin-top: 40px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, .6);
+  text-shadow: 0 1px 8px rgba(8, 18, 36, .6);
+}
 
 /* ---------- 背诵页 ---------- */
 
@@ -118,18 +150,31 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
-.btn-exit, .btn-exit-spacer {
-  width: 40px; height: 34px;
-  font-size: 18px;
-  background: none;
-  border: none;
-  color: var(--text-dim);
+/* 返回按钮：海面上的玻璃质感圆角块，确保可见可点 */
+.btn-exit, .btn-exit-spacer { width: 76px; height: 38px; flex: none; }
+
+.btn-exit {
+  font-size: 15px;
+  letter-spacing: 1px;
+  font-family: inherit;
+  color: #fff;
+  background: rgba(14, 24, 44, .58);
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 10px;
   cursor: pointer;
 }
 
-.quiz-info { font-size: 14px; color: var(--text-dim); display: flex; gap: 14px; }
+.btn-exit:active { transform: scale(.95); background: rgba(14, 24, 44, .8); }
 
-#q-count { color: var(--text); font-weight: 600; }
+.quiz-info {
+  font-size: 14px;
+  color: rgba(255, 255, 255, .8);
+  display: flex;
+  gap: 14px;
+  text-shadow: 0 1px 10px rgba(8, 18, 36, .6);
+}
+
+#q-count { color: #fff; font-weight: 600; text-shadow: 0 1px 10px rgba(8, 18, 36, .6); }
 
 .stage {
   flex: 1;
@@ -251,11 +296,14 @@ body.deep #sea::after {
 
 /* ---------- L2：全局小船（--along 0~1 → 码头→外海） ---------- */
 
+/* 航路固定在下方近景水面（内容区之下，不与选项卡重叠）；
+   下潜深渊时小船受浮力上浮一段 */
 #boat {
   position: fixed;
-  top: 42%;
-  left: calc(8% + var(--along, 0) * 76%);
+  bottom: 9%;
+  left: calc(6% + var(--along, 0) * 78%);
   z-index: 1;
+  display: block;
   pointer-events: none;
   transition: left 0.9s cubic-bezier(0.3, 0.7, 0.2, 1),
               transform 0.9s ease;
@@ -266,6 +314,8 @@ body.deep #sea::after {
 
 /* 断点续背落位：跳过 CSS 过渡 */
 html.no-anim #boat { transition: none; }
+
+#boat svg { display: block; width: 76px; height: 66px; }
 
 /* 常驻漂流：海面起伏带动的横移 + 微倾（6.2s 一循环） */
 .boat-inner {
@@ -284,7 +334,7 @@ html.no-anim #boat { transition: none; }
 
 @keyframes pitch {
   0%   { transform: translateY(0) rotate(0); }
-  35%  { transform: translateY(6px) rotate(8deg); }
+  35%  { transform: translateY(10px) rotate(9deg); }
   100% { transform: translateY(0) rotate(0); }
 }
 
@@ -299,9 +349,9 @@ html.no-anim #boat { transition: none; }
   100% { transform: translateX(0); }
 }
 
-/* 深渊重考：船沉入水下（跟随 shader 的 dive 下潜） */
+/* 深渊重考：小船随下潜没入水中，受浮力微微上浮漂着 */
 body.deep #boat {
-  transform: translateY(34px) rotate(7deg);
+  transform: translateY(-34px) rotate(-5deg);
   filter: brightness(0.72) saturate(0.8);
 }
 
@@ -370,6 +420,24 @@ body.deep .card { border-color: #3d5f8f; }
 .done-title { font-size: 22px; font-weight: 800; color: var(--ok); }
 
 .done-sub { margin: 8px 0 20px; font-size: 13px; color: var(--text-dim); }
+
+/* 再来一轮（主按钮，重新出航） */
+#btn-done-again {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 12px 0;
+  font-size: 15px;
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #0a2b1a;
+  background: var(--ok);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#btn-done-again:active { transform: scale(0.97); }
 
 #btn-done-continue {
   width: 100%;
